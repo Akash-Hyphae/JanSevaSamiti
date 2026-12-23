@@ -38,6 +38,11 @@ import {
   isEventDeadlinePassed,
 } from '../utils/pollLogic.js';
 
+import {
+  sanitizeDbErrorMessage,
+  classifyDbError,
+} from '../config/db.js';
+
 test('bcrypt hashing verifies valid passwords and rejects wrong ones', async () => {
   const hash = await hashPassword('SuperStrong!Pass123');
   assert.notEqual(hash, 'SuperStrong!Pass123');
@@ -164,6 +169,15 @@ test('poll voting enforces single/multi-choice, deadline, and anonymity', () => 
   assert.equal(publicResults.options[0].voters.length, 2);
 });
 
+test('MongoDB diagnostic sanitizer redacts URIs and credentials', () => {
+  const raw = 'Failed to connect to mongodb+srv://admin:superSecretPass@cluster0.xyz.mongodb.net/mydb password=abc';
+  const safe = sanitizeDbErrorMessage(raw);
+  assert.equal(safe.includes('superSecretPass'), false);
+  assert.equal(safe.includes('admin:'), false);
+  assert.equal(safe.includes('password=abc'), false);
+  assert.equal(safe.includes('[REDACTED]'), true);
+});
+
 test('RSVP summary computes attending, maybe, unavailable, and pending members', () => {
   const members = [
     { _id: '1', fullName: 'One', nickname: 'One' },
@@ -184,4 +198,20 @@ test('RSVP summary computes attending, maybe, unavailable, and pending members',
   assert.equal(summary.pending[0]._id, '4');
   assert.equal(isEventDeadlinePassed({ rsvpDeadline: new Date(Date.now() - 5000) }), true);
   assert.equal(isEventDeadlinePassed({ rsvpDeadline: new Date(Date.now() + 5000) }), false);
+});
+
+test('classifyDbError categorizes common MongoDB Atlas connection failures', () => {
+  const prev = process.env.MONGODB_URI;
+  try {
+    delete process.env.MONGODB_URI;
+    assert.equal(classifyDbError(new Error('bad auth')), 'MISSING_URI');
+    process.env.MONGODB_URI = 'mongodb+srv://placeholder.mongodb.net/test';
+    assert.equal(classifyDbError(new Error('bad auth : authentication failed')), 'AUTH_FAILED');
+    assert.equal(classifyDbError(new Error('querySrv ENOTFOUND _mongodb._tcp.x.mongodb.net')), 'DNS_RESOLUTION_FAILED');
+    assert.equal(classifyDbError(new Error('Server selection timed out after 10000 ms')), 'NETWORK_OR_IP_WHITELIST');
+    assert.equal(classifyDbError(new Error('Invalid scheme, expected connection string')), 'INVALID_URI_FORMAT');
+  } finally {
+    if (prev === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = prev;
+  }
 });

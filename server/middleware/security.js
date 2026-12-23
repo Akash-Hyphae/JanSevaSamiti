@@ -1,5 +1,6 @@
-import { isDbConnected } from '../config/db.js';
+import { isDbConnected, ensureDatabaseConnected, getDbStatus } from '../config/db.js';
 import { getConfigStatus } from '../config/env.js';
+import { ensureSuperAdminInitialized } from '../services/bootstrapService.js';
 import { sanitizeNoSqlObject } from '../utils/validators.js';
 import { sendError } from '../utils/response.js';
 
@@ -53,15 +54,27 @@ export function verifyCsrfOrigin(req, res, next) {
   return sendError(res, 'Cross-origin request blocked.', 403, 'CSRF_BLOCKED');
 }
 
-export function requireDatabase(_req, res, next) {
+export async function requireDatabase(_req, res, next) {
   if (!isDbConnected()) {
-    return sendError(
-      res,
-      'MongoDB is not connected. Configure MONGODB_URI in your server environment variables and restart the server.',
-      503,
-      'CONFIG_REQUIRED',
-      getConfigStatus()
-    );
+    const ok = await ensureDatabaseConnected();
+    if (ok) {
+      try {
+        await ensureSuperAdminInitialized();
+      } catch (err) {
+        console.error('[Bootstrap] Post-reconnect init failed:', err.message);
+      }
+      return next();
+    }
+
+    const dbStatus = getDbStatus();
+    const message = !dbStatus.configured
+      ? 'MongoDB is not configured. Set MONGODB_URI in your server environment variables and restart the server.'
+      : `MongoDB connection failed (${dbStatus.errorCategory || 'CONNECTION_ERROR'}): ${dbStatus.error || 'Unable to reach database.'}`;
+
+    return sendError(res, message, 503, 'CONFIG_REQUIRED', {
+      ...getConfigStatus(),
+      database: dbStatus,
+    });
   }
   next();
 }

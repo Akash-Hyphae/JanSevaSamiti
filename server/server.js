@@ -10,6 +10,7 @@ import { Server as SocketIOServer } from 'socket.io';
 
 import { env, getConfigStatus, validateProductionEnv } from './config/env.js';
 import { connectDatabase, getDbStatus } from './config/db.js';
+import { ensureSuperAdminInitialized } from './services/bootstrapService.js';
 import { initSockets } from './sockets/index.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
 import { requireDatabase, sanitizeRequest, verifyCsrfOrigin } from './middleware/security.js';
@@ -46,7 +47,25 @@ async function startServer() {
     }
   }
 
-  await connectDatabase();
+  console.log('[Startup] Env check:', {
+    mongodbConfigured: Boolean(env.mongodbUri),
+    jwtConfigured: env.jwtConfigured,
+    cloudinaryConfigured: env.cloudinaryConfigured,
+    superAdminConfigured: Boolean(env.superAdminEmail && env.superAdminPassword),
+    nodeEnv: env.nodeEnv,
+  });
+
+  const dbConnected = await connectDatabase({ force: true });
+  if (dbConnected) {
+    try {
+      const boot = await ensureSuperAdminInitialized();
+      console.log('[Bootstrap] Super Admin check:', boot);
+    } catch (err) {
+      console.error('[Bootstrap] Super Admin initialization error:', err.message);
+    }
+  } else {
+    console.warn('[Startup] Server starting without active DB connection; /api/health will report status and requests will retry.');
+  }
 
   const app = express();
   const server = http.createServer(app);

@@ -1,9 +1,7 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { connectDatabase } from '../config/db.js';
-import { User } from '../models/User.js';
-import { WebsiteSettings } from '../models/WebsiteSettings.js';
-import { hashPassword } from '../utils/crypto.js';
+import { ensureSuperAdminInitialized } from '../services/bootstrapService.js';
 
 async function initSuperAdmin() {
   if (!env.mongodbUri) {
@@ -19,37 +17,14 @@ async function initSuperAdmin() {
     process.exit(1);
   }
 
-  const ok = await connectDatabase();
+  const ok = await connectDatabase({ force: true });
   if (!ok) {
     console.error('[Init] Failed to connect to MongoDB.');
     process.exit(1);
   }
 
-  // Ensure global WebsiteSettings document exists
-  await WebsiteSettings.findOneAndUpdate(
-    { key: 'global' },
-    { $setOnInsert: { key: 'global' } },
-    { upsert: true, new: true }
-  );
-
-  const existing = await User.findOne({ email: env.superAdminEmail });
-  if (existing) {
-    console.log(`[Init] Super Admin account already exists for ${env.superAdminEmail}. No changes made.`);
-  } else {
-    const passwordHash = await hashPassword(env.superAdminPassword);
-    await User.create({
-      email: env.superAdminEmail,
-      passwordHash,
-      role: 'SUPER_ADMIN',
-      isPrimarySuperAdmin: true,
-      fullName: 'Super Admin',
-      nickname: 'Supreme Bakchod',
-      accentColor: '#CCFF00',
-      mustChangePassword: true,
-      suspended: false,
-    });
-    console.log(`[Init] Created primary Super Admin account (${env.superAdminEmail}) with mustChangePassword=true.`);
-  }
+  const result = await ensureSuperAdminInitialized({ force: true });
+  console.log('[Init] Result:', result);
 
   await mongoose.disconnect();
   process.exit(0);
