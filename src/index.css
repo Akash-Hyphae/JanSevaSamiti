@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+:root {
+  --bg-black: #111111;
+  --surface-dark: #1A1A1A;
+  --acid-green: #CCFF00;
+  --electric-purple: #A855F7;
+  --hot-pink: #FF4081;
+  --chaos-orange: #FF8A00;
+  --off-white: #F5F5F0;
+}
+
+@layer base {
+  html, body {
+    background-color: var(--bg-black);
+    color: var(--off-white);
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  button, a, input, textarea, select {
+    &:focus-visible {
+      outline: 2px solid var(--acid-green);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.font-display {
+  font-family: 'Anton', Impact, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-marker {
+  font-family: 'Permanent Marker', cursive;
+}
+
+.font-body {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+/* Subtle analog film grain overlay */
+.bg-grain {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 0),
+    radial-gradient(rgba(204, 255, 0, 0.03) 1px, transparent 0);
+  background-size: 24px 24px, 37px 37px;
+  background-position: 0 0, 12px 17px;
+}
+
+.bg-grid-paper {
+  background-image:
+    linear-gradient(to right, rgba(245, 245, 240, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 245, 240, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Neo-brutalist offset hard shadows */
+.brutal-shadow {
+  box-shadow: 5px 5px 0 0 #000000;
+}
+.brutal-shadow-lime {
+  box-shadow: 6px 6px 0 0 #CCFF00;
+}
+.brutal-shadow-pink {
+  box-shadow: 6px 6px 0 0 #FF4081;
+}
+.brutal-shadow-purple {
+  box-shadow: 6px 6px 0 0 #A855F7;
+}
+.brutal-shadow-orange {
+  box-shadow: 6px 6px 0 0 #FF8A00;
+}
+.brutal-shadow-white {
+  box-shadow: 5px 5px 0 0 #F5F5F0;
+}
+.brutal-shadow-red {
+  box-shadow: 6px 6px 0 0 #EF4444;
+}
+
+/* Torn paper edge */
+.torn-edge {
+  clip-path: polygon(
+    0% 2%, 3% 0%, 7% 2.5%, 12% 0.5%, 18% 2%, 23% 0%, 29% 2%, 35% 0.5%,
+    42% 2.5%, 48% 0%, 54% 2%, 61% 0.5%, 68% 2.5%, 74% 0%, 81% 2%,
+    88% 0.5%, 94% 2.5%, 100% 0%, 100% 98%, 96% 100%, 91% 97.5%,
+    85% 99.5%, 79% 98%, 72% 100%, 66% 97.5%, 59% 99.5%, 52% 98%,
+    45% 100%, 38% 97.5%, 31% 99.5%, 24% 98%, 17% 100%, 10% 97.5%,
+    4% 99.5%, 0% 98%
+  );
+}
+
+/* Glitch hover typography */
+.glitch-text {
+  position: relative;
+  display: inline-block;
+}
+.glitch-text:hover {
+  text-shadow: -2px 0 #FF4081, 2px 0 #CCFF00;
+}
+
+/* Vault scanline overlay */
+.vault-scanlines {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(239, 68, 68, 0.04) 0px,
+    rgba(239, 68, 68, 0.04) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #111111;
+}
+::-webkit-scrollbar-thumb {
+  background: #333333;
+  border: 1px solid #111111;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #CCFF00;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

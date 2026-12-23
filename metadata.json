@@ -1,0 +1,6 @@
+{
+  "name": "JANSEVASAMITI",
+  "description": "7 Idiots. Unlimited Memories. The private digital headquarters of chaos for seven school friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
