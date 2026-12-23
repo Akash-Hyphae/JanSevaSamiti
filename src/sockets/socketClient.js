@@ -1,7 +1,13 @@
 import { io } from 'socket.io-client';
 import { getAccessToken } from '../services/api.js';
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || window.location.origin;
+function resolveSocketUrl() {
+  const raw = (import.meta.env.VITE_SOCKET_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return window.location.origin;
+  return raw.endsWith('/api') ? raw.slice(0, -4) : raw;
+}
+
+const SOCKET_URL = resolveSocketUrl();
 
 let socket = null;
 

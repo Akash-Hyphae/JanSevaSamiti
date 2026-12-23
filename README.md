@@ -82,7 +82,9 @@ npm test
 - **Backend (Render / Railway / Node host supporting WebSockets)**
   - Root/start command: `node server/server.js` (or deploy `/server` directly with `npm start`)
   - Configure all environment variables above and run `npm run init-admin` once.
-- **Frontend (Vercel / Netlify)**
-  - Build command: `npm run build`, output directory: `dist`
+- **Frontend (Netlify / Vercel)**
+  - **Base directory:** leave empty (repository root — `client/` only holds `.env.example`)
+  - **Build command:** `npm install --include=dev && npm run build`
+  - **Publish directory:** `dist`
   - Set `VITE_API_URL=https://your-backend-domain/api` and `VITE_SOCKET_URL=https://your-backend-domain`
-  - Set `CLIENT_URL=https://your-frontend-domain` on the backend.
+  - Set `CLIENT_URL=https://your-frontend-domain` (no trailing slash) and `NODE_ENV=production` on the backend.

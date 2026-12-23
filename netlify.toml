@@ -1,0 +1,15 @@
+# Frontend lives at the repository root (index.html, vite.config.ts, src/, package.json).
+# Leave Netlify "Base directory" empty so Netlify builds from the repo root.
+[build]
+  command = "npm install --include=dev && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback for React Router routes.
+# Backend API & Socket.IO requests go directly to Render via VITE_API_URL / VITE_SOCKET_URL.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

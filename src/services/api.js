@@ -1,6 +1,17 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+function resolveApiBase() {
+  const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) {
+    if (import.meta.env.PROD) {
+      console.warn('[JANSEVASAMITI] VITE_API_URL is not set; falling back to same-origin /api.');
+    }
+    return '/api';
+  }
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
+}
+
+const API_BASE = resolveApiBase();
 
 // Keep access token & vault unlock token strictly in JS memory (never localStorage)
 let inMemoryAccessToken = null;
