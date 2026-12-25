@@ -10,6 +10,11 @@ import { Server as SocketIOServer } from 'socket.io';
 
 import { env, getConfigStatus, validateProductionEnv } from './config/env.js';
 import { connectDatabase, getDbStatus } from './config/db.js';
+import {
+  CLOUDINARY_SDK_VERSION,
+  getCloudinaryStatus,
+  verifyCloudinaryConnection,
+} from './config/cloudinary.js';
 import { ensureSuperAdminInitialized } from './services/bootstrapService.js';
 import { initSockets } from './sockets/index.js';
 import { generalLimiter } from './middleware/rateLimiter.js';
@@ -50,10 +55,38 @@ async function startServer() {
   console.log('[Startup] Env check:', {
     mongodbConfigured: Boolean(env.mongodbUri),
     jwtConfigured: env.jwtConfigured,
-    cloudinaryConfigured: env.cloudinaryConfigured,
+    cloudinaryCredentialsPresent: env.cloudinaryConfigured,
+    cloudinaryAuthStatus: getCloudinaryStatus().authStatus,
+    cloudinarySdkVersion: CLOUDINARY_SDK_VERSION,
     superAdminConfigured: Boolean(env.superAdminEmail && env.superAdminPassword),
     nodeEnv: env.nodeEnv,
   });
+
+  // Verify Cloudinary authentication at startup (never crashes server on failure; never called per upload)
+  const cloudCheck = await verifyCloudinaryConnection();
+  if (cloudCheck.status === 'verified') {
+    console.log('[Startup] Cloudinary authentication verified via api.ping().');
+  } else if (cloudCheck.status === 'not_configured') {
+    console.warn('[Startup] Cloudinary credentials missing — uploads will return CLOUDINARY_NOT_CONFIGURED.');
+  } else {
+    console.error('[Startup] Cloudinary authentication FAILED:', {
+      status: cloudCheck.status,
+      errorCode: cloudCheck.errorCode,
+      httpCode: cloudCheck.httpCode,
+      message: cloudCheck.errorMessage,
+    });
+  }
+
+  // Opt-in one-time diagnostic for environments without shell access (disabled by default)
+  if (env.runCloudinaryDiagnosticOnStartup) {
+    console.warn('[Startup] CLOUDINARY_RUN_DIAGNOSTIC_ON_STARTUP=true — running one-time Cloudinary diagnostic.');
+    try {
+      const { runCloudinaryDiagnostic } = await import('./scripts/testCloudinary.js');
+      await runCloudinaryDiagnostic();
+    } catch (diagErr) {
+      console.error('[Startup] One-time Cloudinary diagnostic error:', diagErr?.message || 'Unknown error');
+    }
+  }
 
   const dbConnected = await connectDatabase({ force: true });
   if (dbConnected) {

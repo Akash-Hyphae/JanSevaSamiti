@@ -78,6 +78,9 @@ export const env = {
   get superAdminPassword() {
     return process.env.SUPER_ADMIN_PASSWORD || '';
   },
+  get runCloudinaryDiagnosticOnStartup() {
+    return cleanEnvValue(process.env.CLOUDINARY_RUN_DIAGNOSTIC_ON_STARTUP).toLowerCase() === 'true';
+  },
   accessTokenTtl: '15m',
   refreshTokenTtlDays: 7,
   vaultUnlockTtlMinutes: 15,

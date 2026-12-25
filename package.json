@@ -12,6 +12,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "init-admin": "node server/scripts/initSuperAdmin.js",
+    "test:cloudinary": "node server/scripts/testCloudinary.js",
     "test": "node --test server/tests/*.test.js"
   },
   "dependencies": {

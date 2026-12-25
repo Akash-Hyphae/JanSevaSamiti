@@ -1,4 +1,13 @@
 import { env } from '../config/env.js';
+import { normalizeCloudinaryError, sanitizeCloudinaryErrorMessage } from '../services/cloudinaryService.js';
+
+const CLOUDINARY_CODES = new Set([
+  'CLOUDINARY_NOT_CONFIGURED',
+  'CLOUDINARY_AUTH_FAILED',
+  'CLOUDINARY_INVALID_SIGNATURE',
+  'CLOUDINARY_UPLOAD_FAILED',
+  'CLOUDINARY_TIMEOUT',
+]);
 
 export function notFoundHandler(req, res) {
   res.status(404).json({
@@ -43,14 +52,39 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
-  const statusCode = err?.statusCode || err?.status || 500;
-  const message = statusCode >= 500 && env.isProd ? 'Internal server error.' : err?.message || 'Internal server error.';
-  if (statusCode >= 500) {
-    console.error('[Server Error]', err);
+  // Normalize Cloudinary errors (including any raw error carrying http_code) so we never leak 401/secrets
+  let normalizedErr = err;
+  if (
+    !err?.isCloudinaryError &&
+    !CLOUDINARY_CODES.has(err?.code) &&
+    (err?.http_code !== undefined || /invalid signature/i.test(String(err?.message || '')))
+  ) {
+    normalizedErr = normalizeCloudinaryError(err, { scope: 'errorHandler' });
   }
+
+  const isSafeCloudinary = Boolean(normalizedErr?.isCloudinaryError || CLOUDINARY_CODES.has(normalizedErr?.code));
+  const rawStatus = Number(normalizedErr?.statusCode || normalizedErr?.status || 500);
+  const statusCode = isSafeCloudinary && rawStatus === 401 ? 502 : rawStatus;
+
+  const message =
+    isSafeCloudinary || normalizedErr?.exposeMessage
+      ? sanitizeCloudinaryErrorMessage(normalizedErr?.message)
+      : statusCode >= 500 && env.isProd
+      ? 'Internal server error.'
+      : sanitizeCloudinaryErrorMessage(normalizedErr?.message || 'Internal server error.');
+
+  if (statusCode >= 500 && !isSafeCloudinary) {
+    console.error('[Server Error]', {
+      name: normalizedErr?.name,
+      code: normalizedErr?.code,
+      statusCode,
+      message: sanitizeCloudinaryErrorMessage(normalizedErr?.message),
+    });
+  }
+
   return res.status(statusCode).json({
     success: false,
     message,
-    code: err?.code || 'SERVER_ERROR',
+    code: normalizedErr?.code || 'SERVER_ERROR',
   });
 }

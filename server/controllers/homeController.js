@@ -52,36 +52,51 @@ export async function createHomeMemory(req, res) {
   }
 
   const uploaded = await uploadBufferToCloudinary(req.file, { scope: 'home', isPrivate: false });
-  const media = await Media.create({
-    scope: 'home',
-    visibility: req.body?.visibility === 'admins' ? 'admins' : 'members',
-    isPrivateAsset: false,
-    mimeType: req.file.mimetype,
-    originalName: req.file.originalname,
-    ...uploaded,
-    caption,
-    uploadedBy: req.user._id,
-  });
+  let media = null;
+  let memory = null;
+  try {
+    media = await Media.create({
+      scope: 'home',
+      visibility: req.body?.visibility === 'admins' ? 'admins' : 'members',
+      isPrivateAsset: false,
+      mimeType: req.file.mimetype,
+      originalName: req.file.originalname,
+      ...uploaded,
+      caption,
+      uploadedBy: req.user._id,
+    });
 
-  const maxOrderDoc = await HomeMemory.findOne().sort({ order: -1 }).select('order').lean();
-  const nextOrder = (maxOrderDoc?.order ?? -1) + 1;
-  const rotationRaw = Number(req.body?.rotation);
-  const rotation = Number.isFinite(rotationRaw) ? Math.max(-18, Math.min(18, rotationRaw)) : Math.round((Math.random() * 10 - 5) * 10) / 10;
+    const maxOrderDoc = await HomeMemory.findOne().sort({ order: -1 }).select('order').lean();
+    const nextOrder = (maxOrderDoc?.order ?? -1) + 1;
+    const rotationRaw = Number(req.body?.rotation);
+    const rotation = Number.isFinite(rotationRaw)
+      ? Math.max(-18, Math.min(18, rotationRaw))
+      : Math.round((Math.random() * 10 - 5) * 10) / 10;
 
-  const memory = await HomeMemory.create({
-    media: media._id,
-    caption,
-    note: sanitizeString(req.body?.note, 120),
-    sticker: sanitizeString(req.body?.sticker, 40),
-    tapeColor: sanitizeString(req.body?.tapeColor, 20) || '#CCFF00',
-    rotation,
-    order: nextOrder,
-    published: req.body?.published !== 'false' && req.body?.published !== false,
-    visibility: req.body?.visibility === 'admins' ? 'admins' : 'members',
-    createdBy: req.user._id,
-  });
+    memory = await HomeMemory.create({
+      media: media._id,
+      caption,
+      note: sanitizeString(req.body?.note, 120),
+      sticker: sanitizeString(req.body?.sticker, 40),
+      tapeColor: sanitizeString(req.body?.tapeColor, 20) || '#CCFF00',
+      rotation,
+      order: nextOrder,
+      published: req.body?.published !== 'false' && req.body?.published !== false,
+      visibility: req.body?.visibility === 'admins' ? 'admins' : 'members',
+      createdBy: req.user._id,
+    });
 
-  await memory.populate('media');
+    await memory.populate('media');
+  } catch (err) {
+    if (media?._id && !memory?._id) {
+      await Media.findByIdAndDelete(media._id).catch(() => {});
+    }
+    if (!memory?._id) {
+      await deleteFromCloudinary(uploaded);
+    }
+    throw err;
+  }
+
   await logActivity({
     req,
     actor: req.user,
@@ -102,45 +117,73 @@ export async function updateHomeMemory(req, res) {
     return sendError(res, 'Memory not found.', 404, 'NOT_FOUND');
   }
 
+  const oldMedia = memory.media;
+  let uploadedReplacement = null;
+  let newMedia = null;
+  let saved = false;
+
   if (req.file) {
     if (!req.file.mimetype.startsWith('image/')) {
       return sendError(res, 'Homepage memories must be image files.', 400, 'INVALID_FILE_TYPE');
     }
-    const oldMedia = memory.media;
-    const uploaded = await uploadBufferToCloudinary(req.file, { scope: 'home', isPrivate: false });
-    const newMedia = await Media.create({
-      scope: 'home',
-      visibility: memory.visibility,
-      isPrivateAsset: false,
-      mimeType: req.file.mimetype,
-      originalName: req.file.originalname,
-      ...uploaded,
-      caption: sanitizeString(req.body?.caption, 220) || memory.caption,
-      uploadedBy: req.user._id,
-    });
-    memory.media = newMedia._id;
-    if (oldMedia) {
-      await deleteFromCloudinary(oldMedia);
-      await Media.findByIdAndDelete(oldMedia._id);
-    }
+    uploadedReplacement = await uploadBufferToCloudinary(req.file, { scope: 'home', isPrivate: false });
   }
 
-  if (req.body?.caption !== undefined) memory.caption = sanitizeString(req.body.caption, 220) || memory.caption;
-  if (req.body?.note !== undefined) memory.note = sanitizeString(req.body.note, 120);
-  if (req.body?.sticker !== undefined) memory.sticker = sanitizeString(req.body.sticker, 40);
-  if (req.body?.tapeColor !== undefined) memory.tapeColor = sanitizeString(req.body.tapeColor, 20);
-  if (req.body?.rotation !== undefined && Number.isFinite(Number(req.body.rotation))) {
-    memory.rotation = Math.max(-18, Math.min(18, Number(req.body.rotation)));
+  try {
+    if (uploadedReplacement) {
+      newMedia = await Media.create({
+        scope: 'home',
+        visibility: req.body?.visibility === 'admins' || req.body?.visibility === 'members'
+          ? req.body.visibility
+          : memory.visibility,
+        isPrivateAsset: false,
+        mimeType: req.file.mimetype,
+        originalName: req.file.originalname,
+        ...uploadedReplacement,
+        caption: sanitizeString(req.body?.caption, 220) || memory.caption,
+        uploadedBy: req.user._id,
+      });
+      memory.media = newMedia._id;
+    }
+
+    if (req.body?.caption !== undefined) memory.caption = sanitizeString(req.body.caption, 220) || memory.caption;
+    if (req.body?.note !== undefined) memory.note = sanitizeString(req.body.note, 120);
+    if (req.body?.sticker !== undefined) memory.sticker = sanitizeString(req.body.sticker, 40);
+    if (req.body?.tapeColor !== undefined) memory.tapeColor = sanitizeString(req.body.tapeColor, 20);
+    if (req.body?.rotation !== undefined && Number.isFinite(Number(req.body.rotation))) {
+      memory.rotation = Math.max(-18, Math.min(18, Number(req.body.rotation)));
+    }
+    if (req.body?.published !== undefined) {
+      memory.published = req.body.published === true || req.body.published === 'true';
+    }
+    if (req.body?.visibility === 'admins' || req.body?.visibility === 'members') {
+      memory.visibility = req.body.visibility;
+    }
+    memory.updatedBy = req.user._id;
+    await memory.save();
+    saved = true;
+    await memory.populate('media');
+  } catch (err) {
+    if (!saved) {
+      if (newMedia?._id) {
+        await Media.findByIdAndDelete(newMedia._id).catch(() => {});
+      }
+      if (uploadedReplacement) {
+        await deleteFromCloudinary(uploadedReplacement);
+      }
+    }
+    throw err;
   }
-  if (req.body?.published !== undefined) {
-    memory.published = req.body.published === true || req.body.published === 'true';
+
+  // Only delete the old image AFTER the new Media doc and updated HomeMemory are committed
+  if (newMedia && oldMedia) {
+    try {
+      await deleteFromCloudinary(oldMedia);
+      await Media.findByIdAndDelete(oldMedia._id);
+    } catch (cleanupErr) {
+      console.warn('[HomeMemory] Old media cleanup warning:', cleanupErr.message);
+    }
   }
-  if (req.body?.visibility === 'admins' || req.body?.visibility === 'members') {
-    memory.visibility = req.body.visibility;
-  }
-  memory.updatedBy = req.user._id;
-  await memory.save();
-  await memory.populate('media');
 
   await logActivity({
     req,
